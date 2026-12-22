@@ -187,6 +187,9 @@ function hud() {
   else if (t.type === 'care') html = [t.id, ...t.ids].map(id => world.items.find(q => q.id === id)).map(q => `<i class="${q.taken ? '' : 'todo'}">${q.icon}</i>`).join('');
   else html = `<i class="${world.carry || world.follow ? '' : 'todo'}">${world.items.find(q => q.id === t.id).icon}</i>`;
   bar.innerHTML = html;
+  const all = world.level.steps.length, done = world.step; // level number, and a dot for every task in it
+  $('badge').innerHTML = `<b>${index + 1}</b><span>${world.level.steps.map((_, i) => `<i class="${i < done ? 'done' : i === done ? 'now' : ''}"></i>`).join('')}</span>`;
+  $('badge').setAttribute('aria-label', `Level ${index + 1} of ${LEVELS.length}, ${done} of ${all} tasks done`);
 }
 let toastTimer;
 function toast(who, text) {
