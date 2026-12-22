@@ -24,7 +24,14 @@ function notes(list, type = 'triangle', gap = 0.09, vol = 0.12) {
     o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.24);
   });
 }
+function slide(from, to, time, vol = 0.12) { // one gliding tone
+  if (!sound || !ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = 'sine'; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + time); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + time);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + time + 0.02);
+}
 const SFX = {
+  piu: () => slide(1700, 520, 0.2), crack: () => notes([240, 190], 'triangle', 0.05), smash: () => notes([330, 523, 784, 1175], 'triangle', 0.06, 0.14),
   jump: () => notes([330, 495], 'sine', 0.06), pick: () => notes([660, 880, 1175]), push: () => notes([92, 80], 'sine', 0.12, 0.09), land: () => { notes([150], 'sine', 0.1, 0.12); view.land(); },
   good: () => notes([523, 784]), oops: () => notes([260, 220], 'sine', 0.12), step: () => notes([523, 659, 784, 1047], 'triangle', 0.11),
   portal: () => notes([392, 523, 659, 784, 1047, 1319], 'sine', 0.08), poof: () => notes([500, 350], 'sine')
@@ -92,7 +99,7 @@ if ('speechSynthesis' in window) speechSynthesis.getVoices();
 function show(name) {
   screen = name;
   for (const s of ['title', 'dialog', 'win', 'menu']) $(s).hidden = s !== name;
-  $('hud').hidden = name === 'title' || name === 'win'; $('jump').hidden = name !== 'play';
+  $('hud').hidden = name === 'title' || name === 'win'; $('jump').hidden = name !== 'play'; $('heart').hidden = name !== 'play' || !world.power;
   $('pad').classList.toggle('off', name !== 'play'); // only see-through: a finger held through a dialog keeps walking after it
   if (name === 'title') resetStick();
 }
@@ -125,16 +132,23 @@ function titleScreen() {
   show('title');
 }
 const CAT_FROM = 10; // from level 11 on, Pisyusha the kitten walks with the girl
+const POWER_FROM = 19; // from level 20 on she can shoot hearts
+const NEWS = [ // cards shown once, before the first level with something new
+  { from: CAT_FROM, key: 'cat', title: 'A new friend!', line: LINES.cat, icon: '💕🐾💕' },
+  { from: POWER_FROM, key: 'power', title: 'A new power!', line: LINES.power, icon: '💗💗💗' }
+], seenNews = new Set();
+const makeWorld = i => new World(LEVELS[i], { cat: i >= CAT_FROM, power: i >= POWER_FROM });
 let meeting = false, onNext = null;
-function meet(i) { // shown once, before the first level with the kitten
-  meeting = true; index = i; world = new World(LEVELS[i], { cat: true });
-  $('winTitle').textContent = 'A new friend!'; $('winText').textContent = LINES.cat; $('winIcon').textContent = '💕🐾💕'; $('next').textContent = 'Let us go!';
-  onNext = () => { store.set('cat', true); start(i); };
-  $('fade').classList.remove('on'); show('win'); SFX.step(); say(LINES.cat);
+function meet(i, news) {
+  meeting = true; index = i; world = makeWorld(i);
+  $('winTitle').textContent = news.title; $('winText').textContent = news.line; $('winIcon').textContent = news.icon; $('next').textContent = 'Let us go!';
+  onNext = () => { store.set(news.key, true); seenNews.add(news.key); start(i); };
+  $('fade').classList.remove('on'); show('win'); SFX.step(); say(news.line);
 }
 function start(i) {
-  if (i >= CAT_FROM && !store.get('cat', false) && !meeting) return meet(i);
-  meeting = false; index = i; world = new World(LEVELS[i], { cat: i >= CAT_FROM });
+  const news = NEWS.find(n => i >= n.from && !seenNews.has(n.key) && !store.get(n.key, false));
+  if (news) return meet(i, news);
+  meeting = false; index = i; world = makeWorld(i);
   show('play'); hud();
   $('levelName').textContent = `${i + 1}. ${LEVELS[i].name}`;
   $('levelName').classList.remove('pop'); void $('levelName').offsetWidth; $('levelName').classList.add('pop');
@@ -145,6 +159,7 @@ function start(i) {
 function pictures(t) {
   const icon = id => world.items.find(q => q.id === id).icon, row = ids => [...ids].map(id => chip(icon(id))).join(''), arrow = '<em>➜</em>';
   const chip = s => `<i>${s}</i>`, stone = c => `<i class="stone" style="background:${STONE[c][0]}">${STONE[c][1]}</i>`;
+  if (t.type === 'smash') return chip('💗') + arrow + row(t.ids);
   if (t.type === 'collect') return [...t.ids].map(id => chip(world.items.find(q => q.id === id).icon)).join('');
   if (t.type === 'bring') return chip(world.items.find(q => q.id === t.id).icon) + '<em>➜</em><canvas id="toWho" width="240" height="240"></canvas>';
   if (t.type === 'lead') return chip(icon(t.id)) + arrow + (world.npc(t.to) ? '<canvas id="toWho" width="240" height="240"></canvas>' : chip(world.target(t.to).icon));
@@ -165,7 +180,7 @@ function hud() {
   let html = '';
   if (world.phase === 'portal' || world.phase === 'won') html = '<i>🌀</i>';
   else if (world.phase === 'talk') html = '<i>💬</i>';
-  else if (t.type === 'collect') html = world.items.filter(q => t.ids.includes(q.id)).sort((a, b) => b.taken - a.taken).map(q => `<i class="${q.taken ? '' : 'todo'}">${q.icon}</i>`).join('');
+  else if (t.type === 'collect' || t.type === 'smash') html = world.items.filter(q => t.ids.includes(q.id)).sort((a, b) => b.taken - a.taken).map(q => `<i class="${q.taken ? '' : 'todo'}">${q.icon}</i>`).join('');
   else if (t.type === 'stones') html = t.order.map((c, i) => `<i class="stone ${i < world.progress ? 'done' : ''}" style="background:${STONE[c][0]}">${i < world.progress ? '✔' : STONE[c][1]}</i>`).join('');
   else if (t.type === 'push') html = world.pads.map((_, i) => `<i class="${i < world.progress ? '' : 'todo'}">⭐</i>`).join('');
   else if (t.type === 'sort') html = Object.keys(t.put).map(id => world.items.find(q => q.id === id)).sort((a, b) => b.done - a.done).map(q => `<i class="${q.done ? '' : 'todo'}">${q.icon}</i>`).join('');
@@ -230,11 +245,13 @@ addEventListener('pointermove', e => { if (e.pointerId === stick.id) steer(e); }
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === stick.id) letGo(); });
 $('game').addEventListener('pointerdown', wakeAudio);
 $('jump').addEventListener('pointerdown', e => { e.preventDefault(); wakeAudio(); if (world && screen === 'play') world.jump(); });
+$('heart').addEventListener('pointerdown', e => { e.preventDefault(); wakeAudio(); if (world && screen === 'play') world.shoot(); });
 addEventListener('keydown', e => {
   if (screen === 'title') return;
   keys.add(e.code);
   if (screen !== 'play') return;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) world.jump(); }
+  if (e.code === 'KeyF' || e.code === 'KeyX') world.shoot();
   if (/^Arrow/.test(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -270,6 +287,7 @@ function frame(now) {
     if (world) {
       view.draw(world, dt, screen !== 'play');
       const j = !!world.jumpSpot(); if (j !== near) { near = j; $('jump').classList.toggle('ready', j); }
+      $('heart').classList.toggle('ready', !!world.heartTarget());
     }
   }
   requestAnimationFrame(frame);

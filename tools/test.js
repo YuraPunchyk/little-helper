@@ -60,7 +60,7 @@ function visit(w, t, r, stop) {
 LEVELS.forEach((L, i) => {
   try {
     L.map.forEach((r, y) => { if (r.length !== L.map[0].length) throw Error(`row ${y} has length ${r.length}, expected ${L.map[0].length}`); });
-    const w = new World(L, { cat: true });
+    const w = new World(L, { cat: true, power: i >= 19 });
     for (const s of L.steps) {
       for (const id of [...(s.ids || ''), ...(s.id || ''), ...Object.keys(s.put || {})]) if (!w.items.some(it => it.id === id && it.icon)) throw Error('missing item ' + id);
       for (const id of [s.by, ...(s.to || ''), ...Object.values(s.put || {})]) if (!w.target(id)) throw Error('missing person or place ' + id);
@@ -78,6 +78,15 @@ LEVELS.forEach((L, i) => {
       else if (t.type === 'collect') { const it = w.items.find(q => w.itemActive(q)); visit(w, it, 0, () => it.taken); }
       else if (t.type === 'bring') { const it = w.items.find(q => q.id === t.id); w.carry ? visit(w, w.npc(t.to), 1, moved) : visit(w, it, 0, () => it.taken); }
       else if (t.type === 'care') { const it = w.items.find(q => w.itemActive(q)); visit(w, it, 0, () => it.taken); }
+      else if (t.type === 'smash') {
+        const it = w.items.find(q => w.itemActive(q));
+        if (it) visit(w, it, 0, () => it.taken);
+        else { // walk near an egg, then shoot until it opens
+          const n = w.shells.length, s = w.shells[0]; visit(w, s, 3, () => false);
+          for (let k = 0; k < 240 && w.shells.length === n; k++) { w.shoot(); tick(w); }
+          if (w.shells.length === n) throw Error('the egg does not open');
+        }
+      }
       else if (t.type === 'lead') { const it = w.items.find(q => q.id === t.id); w.follow ? visit(w, w.target(t.to), 1, moved) : visit(w, it, 0, () => it.taken); }
       else if (t.type === 'sort') {
         if (w.carry) { const it = w.carry; visit(w, w.target(t.put[it.id]), 1, () => it.done); }
@@ -138,9 +147,18 @@ LEVELS.forEach((L, i) => {
     const f = g.follow; check('follower lands after a hop', !!f && f.z < 0.02 && !g.isLow(Math.round(f.x), Math.round(f.y)), f ? ` (x ${f.x.toFixed(1)}, girl ${g.player.x.toFixed(1)})` : ' (not following)');
     const k = g.cat; check('kitten lands after a hop', k.z < 0.02 && !g.isLow(Math.round(k.x), Math.round(k.y)), ` (x ${k.x.toFixed(1)})`);
   }
+  { // hearts: three hits open an egg, she can pick up what was inside, and nothing happens without the power
+    const map = ['########', '#@...a.#', '#.....P#', '########'], L = { map, items: { a: '🎺' }, steps: [{ by: 'M', type: 'smash', ids: 'a' }] };
+    const g = new World(L, { power: true }), z = new World(L); let shots = 0; g.accept(); z.accept();
+    for (let i = 0; i < 20; i++) { tick(g); tick(z); } z.shoot(); check('no hearts before the power', z.shots.length === 0);
+    check('egg is solid and hides the thing', g.isStatic(5, 1) && !g.itemActive(g.items[0]));
+    while (g.shells.length && shots < 9) { g.shoot(); shots++; for (let i = 0; i < 40; i++) tick(g); }
+    for (let i = 0; i < 150 && !g.items[0].taken; i++) tick(g, 1, 0);
+    check('three hearts open an egg', shots === 3 && g.items[0].taken, ' (' + shots + ')');
+  }
   let n = 0, seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
   let inside = 0;
-  for (const L of LEVELS) { const g = new World(L, { cat: true }); let x = 0, y = 0; for (let i = 0; i < 6000; i++) { if (i % 25 === 0) { const a = rnd() * 6.283; x = Math.cos(a); y = Math.sin(a); if (rnd() < 0.2) g.jump(); } if (g.phase === 'won') break; tick(g, x, y); if (!g.player.jump && !g.player.pushing && g.isStatic(g.cell().x, g.cell().y)) inside++; n++; } }
+  for (const L of LEVELS) { const g = new World(L, { cat: true, power: true }); let x = 0, y = 0; for (let i = 0; i < 6000; i++) { if (i % 25 === 0) { const a = rnd() * 6.283; x = Math.cos(a); y = Math.sin(a); if (rnd() < 0.2) g.jump(); if (rnd() < 0.5) g.shoot(); } if (g.phase === 'won') break; tick(g, x, y); if (!g.player.jump && !g.player.pushing && g.isStatic(g.cell().x, g.cell().y)) inside++; n++; } }
   check('random walking never enters a wall', inside === 0, ' (' + n + ' steps)');
 }
 process.exit(failed ? 1 : 0);

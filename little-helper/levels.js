@@ -18,6 +18,7 @@
    lead: the animal "id" follows her "to" a person or a place
    care: take the tool "id" and visit all "ids"; such an item has two pictures: ['before', 'after']
    Themes: home, grass, forest, party, beach, snow. Boxes: box, log, gift, snow.
+   smash: hearts open surprise eggs, all "ids" are inside (only from level 20 on, see POWER_FROM in main.js)
    Keep items away from the paths of boxes, and do not repeat a type twice in a row.
    Only one push task fits in a level.
    Add open:true to a step to open the gate when it is done.            */
@@ -529,29 +530,30 @@ const LEVELS = [
     map: [
       '######################',
       '#T..CCC...T..P#..t...#',
-      '#.B........Y..#......#',
+      '#.B........Y..#.k....#',
       '#....M........#..T.u.#',
       '#..f.....g....G......#',
       '#@............#.2....#',
       '#..x.....o....#....v.#',
       '#......D......#......#',
       '#..x.....o..a.#~~~~~~#',
-      '#.h.........i.#......#',
+      '#.h.........i.#...n..#',
       '#~~~~~~~~~~~~~#.w..y.#',
-      '#..b...T...c..#......#',
+      '#..b...T...c..#.....q#',
       '#....1.....3..#..T...#',
       '#.d..T.4......#.j..m.#',
       '#e..5.....6...#.....T#',
       '######################'],
-    items: { a: '🎸', b: '🥁', c: '🎺', d: '🎻', e: '🎷', f: '🍭', g: '🍕', h: '🍕', i: '🍭', j: '🐶', m: '🎂', t: '🎨', u: ['⚪', '🌈'], v: ['⚪', '🌈'], w: ['⚪', '🌈'], y: ['⚪', '🌈'] },
+    items: { a: '🎸', b: '🥁', c: '🎺', d: '🎻', e: '🎷', f: '🍭', g: '🍕', h: '🍕', i: '🍭', j: '🐶', k: '🕯️', m: '🎂', n: '🕯️', q: '🕯️', t: '🎨', u: ['⚪', '🌈'], v: ['⚪', '🌈'], w: ['⚪', '🌈'], y: ['⚪', '🌈'] },
     places: { B: '🧺', Y: '📦' },
     steps: [
       { by: 'M', type: 'sort', put: { f: 'B', i: 'B', g: 'Y', h: 'Y' }, text: 'Today is the big festival! Candy goes into the basket. Pizza goes into the box.', thanks: 'Everything smells so good!' },
-      { by: 'D', type: 'collect', ids: 'abcde', text: 'The band lost its instruments! Can you find all five?', thanks: 'Now we can play music!' },
+      { by: 'D', type: 'smash', ids: 'abcde', text: 'The instruments are hiding in the surprise eggs! Open all five with your hearts.', thanks: 'Piu, piu! Now we can play music!' },
       { by: 'D', type: 'push', text: 'Push the giant presents onto the stars!', thanks: 'What big presents!' },
       { by: '1', type: 'stones', order: [5, 4, 6, 3], open: true, text: 'Let us dance to the gate! Step on blue, yellow, green, then red.', thanks: 'What a dance! The gate is open!' },
       { by: '2', type: 'care', id: 't', ids: 'uvwy', text: 'Take the paint and make four big rainbows!', thanks: 'So many colors! It is magic!' },
       { by: '2', type: 'lead', id: 'j', to: '1', text: 'The puppy wants to dance with Mia. Lead him to her!', thanks: 'Dance, puppy, dance!' },
+      { by: '2', type: 'smash', ids: 'knq', text: 'The cake needs three candles! They are inside the eggs. Use your hearts!', thanks: 'Three candles! The cake is ready!' },
       { by: '2', type: 'bring', id: 'm', to: 'M', text: 'One last thing, the giant cake! Bring it to your mom.', thanks: 'Thank you, my little helper! We all love you!' }]
   }
 ];

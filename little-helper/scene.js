@@ -413,6 +413,8 @@ class Renderer {
     for (const i of w.items) if (w.itemShown(i)) add(i.y + 0.3, () => this.drawItem(c, i, t, w.itemActive(i)));
     if (w.cat) add(w.cat.y + 0.45, () => this.drawPet(c, w.cat, p, t, dt));
     if (w.follow) add(w.follow.y + 0.4, () => this.drawFollower(c, w.follow, t));
+    for (const q of w.shells) add(q.y + 0.5, () => this.drawEgg(c, q, t));
+    for (const h of w.shots) add(h.y + 0.8, () => { const s = 1 + Math.sin(t * 30) * 0.12; dot(c, h.x + 0.5, h.y + 0.35, 0.26, 'rgba(255,150,190,.35)'); glyph(c, '♥', h.x + 0.5 - h.vx * 0.32, h.y + 0.37 - h.vy * 0.32, 0.24, '#ffb3cf'); glyph(c, '♥', h.x + 0.5, h.y + 0.35, 0.44 * s, '#ff3f86'); });
     for (const q of w.places) add(q.y + 0.5, () => this.drawPlace(c, w, q, t));
     for (const n of w.npcs) add(n.y + 0.5, () => {
       const dx = p.x - n.x, dy = p.y - n.y, l = Math.hypot(dx, dy) || 1, calls = w.wantsNpc(n), hop = calls ? Math.max(0, Math.sin(t * 5)) * 0.07 : 0;
@@ -422,7 +424,7 @@ class Renderer {
     });
     add(p.y + 0.5, () => {
       const s = 1 - p.z * 0.4; shadow(c, p.x + 0.52, p.y + 0.88, 0.32 * s, 0.12 * s, 0.55 * s);
-      drawPerson(c, 'girl', p.x + 0.5, p.y + 0.9 - p.z, { dx: a.lx, dy: a.ly, walk: a.walk, stride: a.stride, t, air: a.air, push: p.pushing, carry: !!w.carry, sq: a.sq, sx: a.sx, sy: a.sy, talk: false });
+      drawPerson(c, 'girl', p.x + 0.5, p.y + 0.9 - p.z, { dx: a.lx, dy: a.ly, walk: a.walk, stride: a.stride, t, air: a.air, push: p.pushing, wave: w.reload > 0, carry: !!w.carry, sq: a.sq, sx: a.sx, sy: a.sy, talk: false });
       if (w.carry) glyph(c, w.carry.icon, p.x + 0.5 + a.sx * 0.12, p.y - 0.28 - p.z - Math.abs(Math.cos(a.walk)) * 0.04 * a.stride, 0.6);
     });
     this.puffs = this.puffs.filter(s => (s.life -= dt * 1.9) > 0);
@@ -438,6 +440,19 @@ class Renderer {
     c.globalAlpha = 1;
   }
 
+  drawEgg(c, q, t) { // a surprise egg; every heart adds a crack
+    const x = q.x + 0.5, y = q.y + 0.9, e = this.excite(t, q.x + q.y);
+    this.drawCall(c, x, q.y + 0.5, t, q.x, 1.25);
+    shadow(c, x + 0.03, y, 0.42, 0.13, 0.55);
+    c.save(); c.translate(x, y); c.rotate(Math.sin(t * 45) * 0.12 * q.shake + e.turn * 0.4); c.scale(1 + q.shake * 0.08, 1 - q.shake * 0.08);
+    c.beginPath(); c.moveTo(0, -0.98); c.bezierCurveTo(0.3, -0.98, 0.42, -0.55, 0.4, -0.34); c.bezierCurveTo(0.38, 0.04, -0.38, 0.04, -0.4, -0.34); c.bezierCurveTo(-0.42, -0.55, -0.3, -0.98, 0, -0.98);
+    const g = c.createRadialGradient(-0.12, -0.68, 0.05, 0, -0.45, 0.62); g.addColorStop(0, '#fffdf5'); g.addColorStop(0.6, '#d9ccff'); g.addColorStop(1, '#a58be0'); c.fillStyle = g; c.fill();
+    c.save(); c.clip(); [[-0.2, -0.3, 0.09, '#ff9cc2'], [0.17, -0.2, 0.08, '#ffd84d'], [0.2, -0.56, 0.08, '#7fd6f5'], [-0.12, -0.62, 0.07, '#8fdc9a'], [0.02, -0.84, 0.06, '#ff9cc2'], [-0.32, -0.5, 0.05, '#ffd84d']].forEach(([a, b, r, col]) => dot(c, a, b, r, col)); c.restore();
+    const crack = pts => { c.beginPath(); pts.forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](a, b)); c.lineWidth = 0.035; c.lineJoin = 'round'; c.strokeStyle = '#5b4390'; c.stroke(); };
+    if (q.hits > 0) crack([[-0.02, -0.96], [0.06, -0.8], [-0.06, -0.68], [0.05, -0.55]]);
+    if (q.hits > 1) { crack([[-0.38, -0.48], [-0.24, -0.4], [-0.14, -0.5], [0.02, -0.4], [0.14, -0.5], [0.26, -0.4], [0.38, -0.46]]); dot(c, 0, -0.45, 0.09, 'rgba(255,250,190,.75)'); }
+    c.restore();
+  }
   purr() { this.love = 1; } // hearts when a task is done
   drawPet(c, q, p, t, dt) {
     const s = q.look = q.look || { x: q.x, y: q.y, dx: 0, dy: 1, walk: 0, stride: 0, still: 1 }, vx = q.x - s.x, vy = q.y - s.y, d = Math.hypot(vx, vy), sp = dt > 0 ? d / dt : 0, k = Math.min(1, dt * 12);

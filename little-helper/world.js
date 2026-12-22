@@ -4,10 +4,12 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const SPEED = 3, RADIUS = 0.3;
 const PUSH = 1.9;      // top speed of a pushed box, tiles per second
 const TOUCH = 0.801;   // distance between the girl and a box she touches
+const HITS = 3, REACH_HEART = 5, HEART_SPEED = 9; // hearts to open an egg, how far they fly (tiles), how fast
 const JUMP_TIME = 0.6, CROUCH = 0.16, HOP_TIME = 0.42;
 
 class World {
-  constructor(level, { cat = false } = {}) {
+  constructor(level, { cat = false, power = false } = {}) {
+    this.power = power; this.shells = []; this.shots = []; this.reload = 0;
     this.level = level;
     this.h = level.map.length;
     this.w = level.map[0].length;
@@ -44,7 +46,7 @@ class World {
   boxAt(x, y) { return this.boxes.find(b => b.x === x && b.y === y); }
   isStatic(x, y) { // things that never move
     const t = this.tile(x, y);
-    return SOLID.has(t) || (t === 'G' && !this.gateOpen) || this.npcs.some(n => n.x === x && n.y === y) || this.places.some(n => n.x === x && n.y === y);
+    return SOLID.has(t) || (t === 'G' && !this.gateOpen) || this.npcs.some(n => n.x === x && n.y === y) || this.places.some(n => n.x === x && n.y === y) || this.shells.some(n => n.solid && n.x === x && n.y === y);
   }
   canStand(x, y) { return !this.isStatic(x, y) && !this.isLow(x, y) && !this.boxAt(x, y); }
   cell() { return { x: Math.round(this.player.x), y: Math.round(this.player.y) }; }
@@ -53,6 +55,7 @@ class World {
     if (it.taken || this.phase !== 'do') return false;
     const t = this.task;
     if (t.type === 'collect') return t.ids.includes(it.id);
+    if (t.type === 'smash') return t.ids.includes(it.id) && !this.shells.some(s => s.it === it);
     if (t.type === 'sort') return !this.carry && it.id in t.put;
     if (t.type === 'care') return this.carry ? t.ids.includes(it.id) : t.id === it.id;
     return t.id === it.id; // bring, lead
@@ -175,7 +178,44 @@ class World {
 
   /* ---- tasks ---- */
   emit(type, data) { this.events.push({ type, ...data }); }
-  accept() { this.phase = 'do'; this.progress = 0; this.idle = 0; for (const s of this.stones) s.lit = false; this.checkPush(); }
+  accept() { this.phase = 'do'; this.progress = 0; this.idle = 0; for (const s of this.stones) s.lit = false;
+    if (this.task.type === 'smash') for (const id of this.task.ids) { // the eggs appear together with the task
+      const it = this.items.find(q => q.id === id); this.shells.push({ x: it.x, y: it.y, it, hits: 0, shake: 0, solid: false }); this.emit('poof', { x: it.x, y: it.y });
+    }
+    this.checkPush();
+  }
+
+  /* ---- heart power ---- */
+  heartTarget() { // hearts find the nearest egg by themselves, no aiming needed
+    const p = this.player, d = s => Math.hypot(s.x - p.x, s.y - p.y);
+    return this.shells.filter(s => d(s) < REACH_HEART).sort((a, b) => d(a) - d(b))[0] || null;
+  }
+  shoot() {
+    const p = this.player;
+    if (!this.power || this.reload > 0 || p.jump) return;
+    const to = this.heartTarget(), dx = to ? to.x - p.x : p.fx, dy = to ? to.y - p.y : p.fy, l = Math.hypot(dx, dy) || 1;
+    if (to) { p.fx = dx / l; p.fy = dy / l; }
+    this.shots.push({ x: p.x + dx / l * 0.3, y: p.y + dy / l * 0.3, vx: dx / l, vy: dy / l, to, left: REACH_HEART + 0.5 });
+    this.reload = 0.22; this.emit('piu');
+  }
+  moveHearts(dt) {
+    const p = this.player; this.reload -= dt;
+    for (const s of this.shells) {
+      s.shake = Math.max(0, s.shake - dt * 3);
+      const near = q => Math.hypot(q.x - s.x, q.y - s.y) < 1; // never close around the girl or the kitten
+      if (!s.solid && !near(p) && !(this.cat && (near(this.cat) || this.cat.trail.some(near)))) s.solid = true;
+    }
+    this.shots = this.shots.filter(h => {
+      if (h.to) { const dx = h.to.x - h.x, dy = h.to.y - h.y, l = Math.hypot(dx, dy) || 1; h.vx = dx / l; h.vy = dy / l; }
+      const d = HEART_SPEED * dt; h.x += h.vx * d; h.y += h.vy * d; h.left -= d;
+      const s = this.shells.find(q => Math.hypot(q.x - h.x, q.y - h.y) < 0.4);
+      if (!s) return h.left > 0 && !(h.to && !this.shells.includes(h.to));
+      s.hits++; s.shake = 1; this.idle = 0;
+      if (s.hits < HITS) this.emit('crack', { x: s.x, y: s.y });
+      else { this.shells.splice(this.shells.indexOf(s), 1); this.emit('smash', { x: s.x, y: s.y }); }
+      return false;
+    });
+  }
   finishStep(speaker) {
     const t = this.task;
     if (t.open) { this.gateOpen = true; this.emit('gate'); }
@@ -273,6 +313,7 @@ class World {
       if (want && !p.pushing && p.hop <= 0) this.tryPush(wx, wy, dt);
       else this.pushTime = 0;
     }
+    this.moveHearts(dt);
     this.moveFollower(this.follow, 0.85, dt);
     this.moveFollower(this.cat, this.follow ? 1.6 : 0.8, dt); // she lets a lost animal go first
     if (p.jump) return;
@@ -295,7 +336,7 @@ class World {
         continue;
       }
       if (t.type === 'lead') this.follow = { it, ...this.trailFrom(it.x, it.y) };
-      else if (t.type !== 'collect') { this.carry = it; if (t.type === 'sort') break; }
+      else if (t.type !== 'collect' && t.type !== 'smash') { this.carry = it; if (t.type === 'sort') break; }
       else if (++this.progress === t.ids.length) { this.finishStep(); return; }
     }
     if (t.type === 'bring' && this.carry && near(this.npc(t.to), 1.35)) { this.finishStep(t.to); return; }
