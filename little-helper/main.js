@@ -96,16 +96,19 @@ function show(name) {
   $('pad').classList.toggle('off', name !== 'play'); // only see-through: a finger held through a dialog keeps walking after it
   if (name === 'title') resetStick();
 }
-function portrait(id, who, pose) {
+function portrait(id, who, pose, kitten) {
   const cv = $(id); if (!cv) return;
   const c = cv.getContext('2d');
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
-  c.setTransform(205, 0, 0, 205, 120, 0); drawPerson(c, who, 0, 1.12 * PEOPLE[who].size - 0.03, { t: performance.now() / 1000, ...pose });
+  c.setTransform(205, 0, 0, 205, 120, 0); 
+  const t = performance.now() / 1000, y = 1.12 * PEOPLE[who].size - 0.03;
+  drawPerson(c, who, kitten ? -0.24 : 0, y, { t, ...pose });
+  if (kitten) drawCat(c, 0.3, y, { t, dx: -0.2, sit: true });
 }
 function livePortraits(t) {
   const hop = Math.max(0, Math.sin(t * 6));
   if (screen === 'title') portrait('heroine', 'girl', { wave: Math.sin(t * 0.8) > -0.2, dx: Math.sin(t * 0.7) * 0.3, sx: Math.sin(t * 1.6) * 0.12 });
-  else if (screen === 'win') portrait('winGirl', 'girl', { air: hop > 0.2 ? 1 : 0, sq: hop * 0.06 - 0.03, sy: Math.cos(t * 6) * 0.2 });
+  else if (screen === 'win') portrait('winGirl', 'girl', meeting ? { dx: 0.5, wave: true } : { air: hop > 0.2 ? 1 : 0, sq: hop * 0.06 - 0.03, sy: Math.cos(t * 6) * 0.2 }, meeting || index >= CAT_FROM);
   else if (screen === 'dialog') { portrait('face', world.task.by, { talk: speaking === world.task.by, dx: 0.25 }); if (world.npc(world.task.to)) portrait('toWho', world.task.to, {}); }
 }
 function titleScreen() {
@@ -121,8 +124,17 @@ function titleScreen() {
   });
   show('title');
 }
+const CAT_FROM = 10; // from level 11 on, Pisyusha the kitten walks with the girl
+let meeting = false, onNext = null;
+function meet(i) { // shown once, before the first level with the kitten
+  meeting = true; index = i; world = new World(LEVELS[i], { cat: true });
+  $('winTitle').textContent = 'A new friend!'; $('winText').textContent = LINES.cat; $('winIcon').textContent = '💕🐾💕'; $('next').textContent = 'Let us go!';
+  onNext = () => { store.set('cat', true); start(i); };
+  $('fade').classList.remove('on'); show('win'); SFX.step(); say(LINES.cat);
+}
 function start(i) {
-  index = i; world = new World(LEVELS[i]);
+  if (i >= CAT_FROM && !store.get('cat', false) && !meeting) return meet(i);
+  meeting = false; index = i; world = new World(LEVELS[i], { cat: i >= CAT_FROM });
   show('play'); hud();
   $('levelName').textContent = `${i + 1}. ${LEVELS[i].name}`;
   $('levelName').classList.remove('pop'); void $('levelName').offsetWidth; $('levelName').classList.add('pop');
@@ -176,13 +188,14 @@ function win() {
     $('winText').textContent = last ? 'Everyone is so proud of you.' : 'Next: ' + LEVELS[index + 1].name;
     $('winIcon').textContent = last ? '🎉🎂🎉' : '⭐⭐⭐';
     $('next').textContent = last ? 'Play again' : 'Next level';
+    onNext = () => (last ? titleScreen() : start(index + 1));
     $('fade').classList.remove('on'); show('win');
     say(last ? LINES.end : LINES.win);
   }, 900);
 }
 function handle(e) {
   if (e.type === 'dialog') dialog();
-  else if (e.type === 'stepDone') { SFX.step(); toast(e.by, e.text); say(e.text, e.by); view.burst(world.player.x, world.player.y, 24); }
+  else if (e.type === 'stepDone') { SFX.step(); toast(e.by, e.text); say(e.text, e.by); view.purr(); view.burst(world.player.x, world.player.y, 24); }
   else if (e.type === 'won') win();
   else if (e.type === 'gate' || e.type === 'portal') { if (e.type === 'portal') view.burst(world.portal.x, world.portal.y, 30); }
   else { if (SFX[e.type]) SFX[e.type](); if (e.x !== undefined) view.burst(e.x, e.y); }
@@ -197,7 +210,8 @@ function letGo() { stick.id = null; stick.dx = stick.dy = 0; knob(0, 0); $('stic
 function resetStick() { letGo(); keys.clear(); }
 function steer(e) {
   const b = $('stick').getBoundingClientRect();
-  const x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2, d = Math.hypot(x, y), show = Math.min(1, REACH / (d || 1));
+  const sx = e.clientX - b.left - b.width / 2, sy = e.clientY - b.top - b.height / 2, x = SCREEN.turned ? sy : sx, y = SCREEN.turned ? -sx : sy; // finger direction as the game sees it
+  const d = Math.hypot(x, y), show = Math.min(1, REACH / (d || 1));
   knob(x * show, y * show);
   if (d < DEAD) { stick.dx = stick.dy = 0; return; }
   const power = 0.35 + 0.65 * Math.min(1, (d - DEAD) / (REACH * FULL - DEAD));
@@ -238,7 +252,7 @@ $('pause').onclick = () => show('menu');
 $('resume').onclick = () => show('play');
 $('restart').onclick = () => start(index);
 $('home').onclick = titleScreen;
-$('next').onclick = () => (index === LEVELS.length - 1 ? titleScreen() : start(index + 1));
+$('next').onclick = () => onNext();
 $('play').onclick = () => { wakeAudio(); start(Math.min(unlocked, LEVELS.length) - 1); };
 function soundLabel() { for (const b of document.querySelectorAll('.sound')) { b.textContent = sound ? '🔊 Sound on' : '🔇 Sound off'; b.setAttribute('aria-pressed', sound); } }
 for (const b of document.querySelectorAll('.sound')) b.onclick = () => { sound = !sound; store.set('sound', sound); wakeAudio(); if (!sound) hush(); soundLabel(); if (sound) SFX.good(); };

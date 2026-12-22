@@ -7,7 +7,7 @@ const TOUCH = 0.801;   // distance between the girl and a box she touches
 const JUMP_TIME = 0.6, CROUCH = 0.16, HOP_TIME = 0.42;
 
 class World {
-  constructor(level) {
+  constructor(level, { cat = false } = {}) {
     this.level = level;
     this.h = level.map.length;
     this.w = level.map[0].length;
@@ -30,6 +30,10 @@ class World {
         row.push(c);
       }
       this.grid.push(row);
+    }
+    if (cat) { // Pisyusha starts next to the girl
+      const p = this.player, [dx, dy] = DIRS.find(([x, y]) => this.canStand(p.x + x, p.y + y)) || [0, 0];
+      this.cat = this.trailFrom(p.x + dx, p.y + dy);
     }
   }
 
@@ -191,13 +195,17 @@ class World {
   wantsPlace(q) { return this.phase === 'do' && (this.task.type === 'sort' ? !!this.carry && this.task.put[this.carry.id] === q.id : !!this.follow && this.task.to === q.id); }
 
   // The animal walks exactly where she walked (and hops where she hopped), a little behind.
-  moveFollower(dt) {
-    const f = this.follow, p = this.player; if (!f) return;
+  trailFrom(x, y) {
+    const p = this.player;
+    return { x, y, z: 0, len: Math.hypot(p.x - x, p.y - y), trail: [{ x, y, z: 0 }, { x: p.x, y: p.y, z: 0 }] };
+  }
+  moveFollower(f, gap, dt) {
+    const p = this.player; if (!f) return;
     const end = f.trail[f.trail.length - 1], d = Math.hypot(p.x - end.x, p.y - end.y);
     if (d > 0.04) { f.trail.push({ x: p.x, y: p.y, z: p.z }); f.len += d; }
     while (f.trail.length > 1) {
       const a = f.trail[0], b = f.trail[1], s = Math.hypot(b.x - a.x, b.y - a.y);
-      if (f.len - s < 0.85 && (p.jump || a.z === 0)) break; // once she has landed, the animal finishes its hop too
+      if (f.len - s < gap && (p.jump || a.z === 0)) break; // once she has landed, the animal finishes its hop too
       f.len -= s; f.trail.shift();
     }
     const k = Math.min(1, dt * 14), to = f.trail[0];
@@ -265,7 +273,8 @@ class World {
       if (want && !p.pushing && p.hop <= 0) this.tryPush(wx, wy, dt);
       else this.pushTime = 0;
     }
-    this.moveFollower(dt);
+    this.moveFollower(this.follow, 0.85, dt);
+    this.moveFollower(this.cat, this.follow ? 1.6 : 0.8, dt); // she lets a lost animal go first
     if (p.jump) return;
 
     const near = (o, r) => o && Math.hypot(o.x - p.x, o.y - p.y) < r;
@@ -285,7 +294,7 @@ class World {
         if (++this.progress === t.ids.length) { this.finishStep(); return; }
         continue;
       }
-      if (t.type === 'lead') this.follow = { it, x: it.x, y: it.y, z: 0, len: Math.hypot(p.x - it.x, p.y - it.y), trail: [{ x: it.x, y: it.y, z: 0 }, { x: p.x, y: p.y, z: 0 }] };
+      if (t.type === 'lead') this.follow = { it, ...this.trailFrom(it.x, it.y) };
       else if (t.type !== 'collect') { this.carry = it; if (t.type === 'sort') break; }
       else if (++this.progress === t.ids.length) { this.finishStep(); return; }
     }

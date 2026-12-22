@@ -9,6 +9,10 @@ function tick(w, x = 0, y = 0) {
   w.update(DT, { x, y });
   const after = [p.x, p.y, ...w.boxes.flatMap(b => [b.dx, b.dy])], poof = w.events.some(e => e.type === 'poof');
   w.events.length = 0;
+  if (w.cat) { // the kitten stays close and never walks through things
+    if (Math.hypot(w.cat.x - p.x, w.cat.y - p.y) > 4) throw Error('the kitten got lost');
+    if (w.isStatic(Math.round(w.cat.x), Math.round(w.cat.y))) throw Error('the kitten is inside something');
+  }
   // Nothing may teleport, and the girl may never be inside a box.
   if (!poof) after.forEach((v, i) => { if (Math.abs(v - before[i]) > 0.12) throw Error('jerky movement of ' + Math.abs(v - before[i]).toFixed(2)); });
   if (!p.jump) for (const b of w.boxes) if (Math.abs(b.dx - p.x) < 0.75 && Math.abs(b.dy - p.y) < 0.75) throw Error('girl is inside a box'); if (w.phase === 'dialog') w.accept(); }
@@ -56,7 +60,7 @@ function visit(w, t, r, stop) {
 LEVELS.forEach((L, i) => {
   try {
     L.map.forEach((r, y) => { if (r.length !== L.map[0].length) throw Error(`row ${y} has length ${r.length}, expected ${L.map[0].length}`); });
-    const w = new World(L);
+    const w = new World(L, { cat: true });
     for (const s of L.steps) {
       for (const id of [...(s.ids || ''), ...(s.id || ''), ...Object.keys(s.put || {})]) if (!w.items.some(it => it.id === id && it.icon)) throw Error('missing item ' + id);
       for (const id of [s.by, ...(s.to || ''), ...Object.values(s.put || {})]) if (!w.target(id)) throw Error('missing person or place ' + id);
@@ -129,13 +133,14 @@ LEVELS.forEach((L, i) => {
   let turn = 0; while (w.player.vx > -2.4 && turn < 60) { tick(w, -1, 0); turn++; }
   check('turns back quickly', turn <= 12, ' (' + Math.round(turn / 60 * 1000) + ' ms)');
   { // an animal that follows her over a stream must land as well, even if she stops at once
-    const g = new World({ map: ['########', '#.a@~..#', '#.....P#', '########'], items: { a: '🐤' }, steps: [{ by: 'M', type: 'lead', id: 'a', to: 'M' }] });
+    const g = new World({ map: ['########', '#.a@~..#', '#.....P#', '########'], items: { a: '🐤' }, steps: [{ by: 'M', type: 'lead', id: 'a', to: 'M' }] }, { cat: true });
     g.phase = 'do'; for (let i = 0; i < 20; i++) tick(g, -1, 0); for (let i = 0; i < 20; i++) tick(g, 1, 0); g.jump(); for (let i = 0; i < 120; i++) tick(g);
     const f = g.follow; check('follower lands after a hop', !!f && f.z < 0.02 && !g.isLow(Math.round(f.x), Math.round(f.y)), f ? ` (x ${f.x.toFixed(1)}, girl ${g.player.x.toFixed(1)})` : ' (not following)');
+    const k = g.cat; check('kitten lands after a hop', k.z < 0.02 && !g.isLow(Math.round(k.x), Math.round(k.y)), ` (x ${k.x.toFixed(1)})`);
   }
   let n = 0, seed = 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
   let inside = 0;
-  for (const L of LEVELS) { const g = new World(L); let x = 0, y = 0; for (let i = 0; i < 6000; i++) { if (i % 25 === 0) { const a = rnd() * 6.283; x = Math.cos(a); y = Math.sin(a); if (rnd() < 0.2) g.jump(); } if (g.phase === 'won') break; tick(g, x, y); if (!g.player.jump && !g.player.pushing && g.isStatic(g.cell().x, g.cell().y)) inside++; n++; } }
+  for (const L of LEVELS) { const g = new World(L, { cat: true }); let x = 0, y = 0; for (let i = 0; i < 6000; i++) { if (i % 25 === 0) { const a = rnd() * 6.283; x = Math.cos(a); y = Math.sin(a); if (rnd() < 0.2) g.jump(); } if (g.phase === 'won') break; tick(g, x, y); if (!g.player.jump && !g.player.pushing && g.isStatic(g.cell().x, g.cell().y)) inside++; n++; } }
   check('random walking never enters a wall', inside === 0, ' (' + n + ' steps)');
 }
 process.exit(failed ? 1 : 0);

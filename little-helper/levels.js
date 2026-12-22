@@ -290,14 +290,14 @@ const LEVELS = [
       '#.w.....h....g.#',
       '#@..AA..j.SS..P#',
       '################'],
-    items: { a: '🥕', b: '🥦', c: '🥛', d: '🧀', e: '🥄', f: '🥚', g: '🥚', h: '🥚', i: '🥚', j: '🧽', k: '🐱', u: ['💧', '✨'], v: ['💧', '✨'], w: ['💧', '✨'] },
+    items: { a: '🥕', b: '🥦', c: '🥛', d: '🧀', e: '🥄', f: '🥚', g: '🥚', h: '🥚', i: '🥚', j: '🧽', k: '🐶', u: ['💧', '✨'], v: ['💧', '✨'], w: ['💧', '✨'] },
     places: { B: '🧺', Y: '📦' },
     steps: [
       { by: 'M', type: 'sort', put: { a: 'B', b: 'B', c: 'Y', d: 'Y' }, text: 'Vegetables go into the basket. Milk and cheese go into the box!', thanks: 'The food is in its place!' },
       { by: 'M', type: 'bring', id: 'e', to: 'M', text: 'Let us make pancakes! Can you bring me the big spoon?', thanks: 'Thank you! Now I can mix!' },
       { by: 'D', type: 'collect', ids: 'fghi', text: 'The eggs rolled away! Can you find all four?', thanks: 'Not one is broken! Great!' },
       { by: 'M', type: 'care', id: 'j', ids: 'uvw', text: 'Oops, water on the floor! Take the sponge and wipe it up.', thanks: 'The floor is clean and shiny!' },
-      { by: 'D', type: 'lead', id: 'k', to: 'D', text: 'The kitten is hungry. Lead it to me, and I will give it some milk.', thanks: 'Here you go, little kitten!' }]
+      { by: 'D', type: 'lead', id: 'k', to: 'D', text: 'The puppy is hungry. Lead it to me, and I will give it some food.', thanks: 'Here you go, little puppy!' }]
   },
   {
     name: 'The Farm', theme: 'grass', box: 'box',

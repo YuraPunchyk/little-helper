@@ -17,6 +17,48 @@ function line(c, pts, w, color) {
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+/* Pisyusha the kitten. pose: dx,dy look direction | walk phase, stride 0..1 | t time | sit true/false */
+const CAT = { fur: '#a9b0bd', dark: '#7f8796', light: '#ffffff', ear: '#ffb9cb', eye: '#4fae7a', bow: '#ff5f97' };
+function drawCat(c, x, y, { dx = 0, dy = 1, walk = 0, stride = 0, t = 0, sit = false } = {}) {
+  const side = !sit && Math.abs(dx) > 0.4, back = !side && dy < -0.5, st = stride, bob = Math.abs(Math.sin(walk)) * 0.025 * st, sw = Math.sin(t * (sit ? 1.8 : 5)) * 0.05;
+  c.save(); c.translate(x, y); if (dx < 0) c.scale(-1, 1);
+  const tail = () => { const p = side ? [-0.2, -0.2, -0.42, -0.24, -0.34 + sw, -0.5] : [0.08, -0.08, 0.34, -0.06, 0.27 + sw, -0.36]; line(c, p, 0.075, CAT.dark); line(c, p, 0.05, CAT.fur); dot(c, p[4], p[5], 0.036, CAT.light); };
+  const paw = (px, a, col) => { const lift = Math.max(0, Math.cos(a)) * 0.05 * st, go = side ? Math.sin(a) * 0.07 * st : 0; line(c, [px, -0.14, px + go, -0.03 - lift], 0.07, col); dot(c, px + go + (side ? 0.012 : 0), -0.025 - lift, 0.045, CAT.light, 0.03); };
+  if (!back) tail();
+  if (side) {
+    paw(-0.13, walk + 3.14, CAT.dark); paw(0.1, walk, CAT.dark);
+    dot(c, -0.02, -0.2 - bob, 0.215, CAT.fur, 0.125); for (const s of [-0.1, -0.02, 0.06]) line(c, [s, -0.315 - bob, s - 0.01, -0.25 - bob], 0.026, CAT.dark);
+    dot(c, 0.0, -0.125 - bob, 0.14, CAT.light, 0.04);
+    paw(-0.16, walk, CAT.fur); paw(0.13, walk + 3.14, CAT.fur);
+  } else {
+    dot(c, 0, -0.17 - bob, 0.145, CAT.fur, 0.165); if (!back) dot(c, 0, -0.17 - bob, 0.08, CAT.light, 0.12); else for (const s of [-0.24, -0.17, -0.1]) line(c, [-0.05, s - bob, 0.05, s - bob], 0.024, CAT.dark);
+    paw(-0.07, walk, CAT.fur); paw(0.07, walk + 3.14, CAT.fur);
+  }
+  const hx = side ? 0.17 : 0, hy = -0.41 - bob;
+  for (const s of [-1, 1]) for (const [k, col] of [[1, CAT.fur], [0.55, CAT.ear]]) {
+    if (back && k < 1) continue;
+    c.beginPath(); c.moveTo(hx + s * 0.1 - 0.065 * k, hy - 0.09); c.lineTo(hx + s * 0.125, hy - 0.09 - 0.15 * k); c.lineTo(hx + s * 0.1 + 0.065 * k, hy - 0.09); c.closePath(); c.fillStyle = col; c.fill();
+  }
+  dot(c, hx, hy, 0.19, CAT.fur, 0.16);
+  for (const s of [-0.055, 0, 0.055]) line(c, [hx + s, hy - 0.15, hx + s * 0.8, hy - 0.095], 0.022, CAT.dark);
+  if (!back) {
+    const fx = hx + (side ? 0.035 : 0), shut = (t * 0.37) % 1 > 0.965;
+    dot(c, fx, hy + 0.065, 0.095, CAT.light, 0.065);
+    for (const s of [-1, 1]) {
+      const ex = fx + s * 0.082;
+      if (shut) line(c, [ex - 0.035, hy, ex, hy + 0.02, ex + 0.035, hy], 0.018, '#3b3440');
+      else { dot(c, ex, hy - 0.002, 0.043, CAT.eye, 0.05); dot(c, ex, hy, 0.025, '#2b2430', 0.042); dot(c, ex + 0.012, hy - 0.02, 0.013, '#fff'); }
+      dot(c, fx + s * 0.128, hy + 0.06, 0.03, 'rgba(255,140,170,.4)', 0.02);
+      for (const w of [0.045, 0.08]) line(c, [fx + s * 0.09, hy + 0.055 + (w - 0.045) * 0.4, fx + s * 0.235, hy + w], 0.008, 'rgba(70,70,85,.55)');
+      line(c, [fx, hy + 0.066, fx + s * 0.018, hy + 0.092, fx + s * 0.045, hy + 0.076], 0.012, '#6b5560');
+    }
+    dot(c, fx, hy + 0.048, 0.02, '#ff8fab', 0.015);
+    for (const s of [-1, 1]) dot(c, hx + s * 0.05, hy + 0.17, 0.05, CAT.bow, 0.032, s * 0.35); dot(c, hx, hy + 0.17, 0.024, '#ffd84d');
+  }
+  if (back) tail();
+  c.restore();
+}
+
 /* pose: dx,dy look direction | walk phase, stride 0..1 | t time | air 0..1 | push {x,y}
    carry, wave, talk true/false | sq squash (-) or stretch (+) | sx,sy hair and skirt swing */
 function drawPerson(c, who, x, y, pose = {}) {

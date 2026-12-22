@@ -9,6 +9,17 @@ const THEMES = {
   snow: { a: '#eaf4fb', b: '#d6e8f4', dark: '#b9d3e4', light: '#ffffff', hedge: ['#6f9db5', '#94bccf', '#c4deea', '#ffffff'], out: '#6f9db5' },
   party: { a: '#aade7e', b: '#94cf68', dark: '#68ad50', light: '#d0f0a0', hedge: ['#2f7a3b', '#43994c', '#62b85c', '#8fd474'], out: '#2f7a3b' }
 };
+/* Phones: always landscape. iPhones cannot lock the rotation of a web page, so while the phone is
+   upright the whole page is drawn turned by 90 degrees. SCREEN is the size the game sees. */
+const SCREEN = { w: 0, h: 0, turned: false };
+function measure() {
+  const w = window.innerWidth, h = window.innerHeight, root = document.documentElement;
+  const phone = Math.min(w, h) < 600 && (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1);
+  SCREEN.turned = phone && h > w; SCREEN.w = SCREEN.turned ? h : w; SCREEN.h = SCREEN.turned ? w : h;
+  root.classList.toggle('turned', SCREEN.turned);
+  root.classList.toggle('narrow', SCREEN.w <= 560); root.classList.toggle('low', SCREEN.h <= 460);
+  root.style.setProperty('--w', SCREEN.w + 'px'); root.style.setProperty('--h', SCREEN.h + 'px');
+}
 const PAD = 5; // tiles painted around the map; enough to fill a tall phone screen
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -37,7 +48,7 @@ class Renderer {
   constructor(canvas) { this.cv = canvas; this.c = canvas.getContext('2d'); this.sparks = []; this.puffs = []; this.resize(); }
   resize() {
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.W = window.innerWidth; this.H = window.innerHeight;
+    measure(); this.W = SCREEN.w; this.H = SCREEN.h;
     this.cv.width = this.W * this.dpr; this.cv.height = this.H * this.dpr;
     this.ts = Math.max(46, Math.min(92, Math.min(this.W, this.H) / 7.5));
     this.sprites = new Map(); this.world = null;
@@ -400,6 +411,7 @@ class Renderer {
       if (b.locked) glyph(c, '⭐', b.dx + 0.5, b.dy + 0.45, 0.5 + s);
     });
     for (const i of w.items) if (w.itemShown(i)) add(i.y + 0.3, () => this.drawItem(c, i, t, w.itemActive(i)));
+    if (w.cat) add(w.cat.y + 0.45, () => this.drawPet(c, w.cat, p, t, dt));
     if (w.follow) add(w.follow.y + 0.4, () => this.drawFollower(c, w.follow, t));
     for (const q of w.places) add(q.y + 0.5, () => this.drawPlace(c, w, q, t));
     for (const n of w.npcs) add(n.y + 0.5, () => {
@@ -426,6 +438,17 @@ class Renderer {
     c.globalAlpha = 1;
   }
 
+  purr() { this.love = 1; } // hearts when a task is done
+  drawPet(c, q, p, t, dt) {
+    const s = q.look = q.look || { x: q.x, y: q.y, dx: 0, dy: 1, walk: 0, stride: 0, still: 1 }, vx = q.x - s.x, vy = q.y - s.y, d = Math.hypot(vx, vy), sp = dt > 0 ? d / dt : 0, k = Math.min(1, dt * 12);
+    s.x = q.x; s.y = q.y;
+    if (sp > 0.3) { s.still = 0; s.dx += (vx / d - s.dx) * k; s.dy += (vy / d - s.dy) * k; } else s.still += dt;
+    const sit = s.still > 0.35; if (sit) { s.dx += (Math.sign(p.x - q.x) * 0.3 - s.dx) * k; s.dy += (1 - s.dy) * k; }
+    s.stride += (Math.min(1, sp / 1.5) - s.stride) * k; s.walk += Math.min(sp, 4) * dt * 7;
+    shadow(c, q.x + 0.52, q.y + 0.88, 0.27 - q.z * 0.1, 0.1, 0.5);
+    drawCat(c, q.x + 0.5, q.y + 0.9 - q.z, { dx: s.dx, dy: s.dy, walk: s.walk, stride: s.stride, t, sit });
+    if (this.love > 0) { this.love -= dt * 0.55; const u = 1 - this.love; for (const i of [-1, 0, 1]) { c.globalAlpha = Math.max(0, Math.min(1, this.love * 2)); glyph(c, '♥', q.x + 0.5 + i * 0.2 + Math.sin(t * 4 + i) * 0.04, q.y + 0.2 - u * 0.7 - (i ? 0 : 0.15), 0.26, '#ff5f97'); } c.globalAlpha = 1; }
+  }
   drawFollower(c, f, t) {
     const hop = f.moving ? Math.abs(Math.sin(t * 11)) * 0.13 : 0, x = f.x + 0.5;
     shadow(c, x + 0.02, f.y + 0.86, 0.27, 0.1, 0.5);

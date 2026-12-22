@@ -36,7 +36,7 @@ function pitchOf(a, sr) { // typical voice pitch in Hz, to compare the character
 }
 const report = {};
 for (const l of todo) {
-  const v = CAST[l.who], r = await tts.generate(l.text, { voice: v.voice, speed: v.speed / v.pitch }), sr = r.sampling_rate;
+  const v = CAST[l.who], r = await tts.generate(l.text.replaceAll('Pisyusha', 'Peesyoosha'), { voice: v.voice, speed: v.speed / v.pitch }), sr = r.sampling_rate;
   let a = r.audio;
   if (v.pitch !== 1) { const b = new Float32Array(Math.floor(a.length / v.pitch) - 1); for (let i = 0; i < b.length; i++) { const p = i * v.pitch, k = Math.floor(p); b[i] = a[k] + (a[k + 1] - a[k]) * (p - k); } a = b; }
   let i0 = a.findIndex(x => Math.abs(x) > 0.01), i1 = a.length - 1; while (i1 > 0 && Math.abs(a[i1]) < 0.01) i1--;
